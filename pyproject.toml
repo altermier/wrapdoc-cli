@@ -1,0 +1,9 @@
+[project]
+name = "wrapdoc-cli"
+version = "0.1.0"
+description = "Wrap Markdown paragraphs while preserving fenced code blocks."
+requires-python = ">=3.10"
+authors = [{ name = "Maya Foster" }]
+
+[project.scripts]
+wrapdoc = "wrapdoc:main"
