@@ -9,6 +9,8 @@ import textwrap
 from pathlib import Path
 from typing import Iterator
 
+from store import RunStore
+
 FENCE_RE = re.compile(r'^(?P<indent>\s*)(?P<fence>`{3,}|~{3,})')
 LIST_RE = re.compile(r'^(?P<indent>\s*)(?P<marker>[-*+]|\d+\.)\s+(?P<body>.*)$')
 HEADING_RE = re.compile(r'^\s{0,3}#{1,6}\s+')
@@ -114,20 +116,39 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(prog='wrapdoc', description='Wrap Markdown paragraphs to a target width.')
     parser.add_argument('file', nargs='?', help='Markdown file to read')
     parser.add_argument('--width', '-w', type=int, default=88, help='target width, minimum 20')
+    parser.add_argument('--db', type=Path, default=Path('wrapdoc.sqlite3'), help='SQLite history file')
+    parser.add_argument('--no-store', action='store_true', help='skip writing a history row')
+    parser.add_argument('--stats', action='store_true', help='print recent runs and exit')
     return parser.parse_args(argv)
+
+def _print_stats(db_path: Path) -> None:
+    with RunStore(db_path) as store:
+        rows = store.recent(10)
+    if not rows:
+        print('no runs recorded')
+        return
+    for row in rows:
+        print(row['created_at'], row['width'], row['source_path'])
 
 def main(argv=None):
     args = parse_args(argv)
+    if args.stats:
+        _print_stats(args.db)
+        return 0
     if not args.file:
-        print('wrapdoc: file is required', file=sys.stderr)
+        print('wrapdoc: file is required unless --stats is used', file=sys.stderr)
         return 2
     try:
-        text = Path(args.file).read_text(encoding='utf-8')
+        source = Path(args.file)
+        text = source.read_text(encoding='utf-8')
         wrapped = wrap_markdown(text, args.width)
     except (OSError, ValueError) as exc:
         print(f'wrapdoc: {exc}', file=sys.stderr)
         return 2
     sys.stdout.write(wrapped)
+    if not args.no_store:
+        with RunStore(args.db) as store:
+            store.record(str(source), args.width, len(text.splitlines()), len(wrapped.splitlines()))
     return 0
 
 if __name__ == '__main__':
